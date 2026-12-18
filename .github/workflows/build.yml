@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get -qq update && sudo apt-get -qq install -y lua5.4 shellcheck >/dev/null
       - name: Lua syntax
-        run: for f in fromsource/pkgs/*/*.lua xim/pkgs/*/*.lua; do luac5.4 -p "$f"; done
+        run: for f in fromsource/libs/*.lua fromsource/pkgs/*/*.lua xim/pkgs/*/*.lua; do luac5.4 -p "$f"; done
       - name: Shell
         run: shellcheck -x -S warning tools/*.sh tools/checks/*.sh
       - name: Matrix
@@ -208,7 +208,7 @@ jobs:
               (cd "$a" && sha256sum -c "$n.sha256")
               sha="$(cut -d' ' -f1 "$f.sha256")"
               if ! gh release view "$meta" -R "$REPO" >/dev/null 2>&1; then
-                gh release create "$meta" -R "$REPO" --title "$meta" \
+                gh release create "$meta" -R "$REPO" --target "$GITHUB_SHA" --title "$meta" \
                   --notes "Built by tools/fromsource.sh from fromsource/ (provenance inside each payload)." "$f" "$f.sha256"
                 row "release created"
                 continue

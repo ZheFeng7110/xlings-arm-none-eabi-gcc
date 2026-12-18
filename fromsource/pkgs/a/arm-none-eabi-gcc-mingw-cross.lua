@@ -6,8 +6,8 @@
 --
 -- The same source and configure as fromsource:arm-none-eabi-gcc, plus
 -- --build/--host, and only the compiler is built here: libgcc is target code, the
--- same for every host, so it is COPIED from fromsource:arm-none-eabi-gcc (the
--- Linux build of this version) -- as Arm's own Windows toolchain is made. The
+-- same for every host, so it is COPIED from a Linux build of this exact version
+-- using the same build function as fromsource:arm-none-eabi-gcc. The
 -- target libraries are therefore the same bytes on every host, and the multilib
 -- set (rmprofile) is the one the C library packages are built for. So are the
 -- limits.h fromsource:arm-none-eabi-gcc regenerates.
@@ -46,7 +46,7 @@ package = {
                 runtime = { "xim:glibc@2.44.3", "xim:linux-headers@5.11.1" },
                 build = {
                     "arm-none-eabi-binutils-mingw-cross@2.43.1",
-                    "arm-none-eabi-gcc@14.2.0",
+                    "arm-none-eabi-binutils@2.43.1",
                     "xim:mingw-cross-gcc@16.1.0",
                     "xim:gcc@16.2.0", "xim:binutils@2.47", "xim:make@4.3",
                 },
@@ -59,6 +59,20 @@ package = {
                 },
                 sha256 = "a7b39bc69cbf9e25826c5a60ab26477001f7c08d85cec04bc0e29cabed6f3cc9",
             },
+            ["15.3.0"] = {
+                url = {
+                    GLOBAL = "https://gcc.gnu.org/pub/gcc/releases/gcc-15.3.0/gcc-15.3.0.tar.xz",
+                    CN = "https://mirrors.ustc.edu.cn/gnu/gcc/gcc-15.3.0/gcc-15.3.0.tar.xz",
+                },
+                sha256 = "fa59c1beef8995f27c4d71c1df227587189315d3e6faff1bb4306e61b0c530eb",
+            },
+            ["16.1.0"] = {
+                url = {
+                    GLOBAL = "https://gcc.gnu.org/pub/gcc/releases/gcc-16.1.0/gcc-16.1.0.tar.xz",
+                    CN = "https://mirrors.ustc.edu.cn/gnu/gcc/gcc-16.1.0/gcc-16.1.0.tar.xz",
+                },
+                sha256 = "50efb4d94c3397aff3b0d61a5abd748b4dd31d9d3f2ab7be05b171d36a510f79",
+            },
         },
     },
 }
@@ -66,6 +80,7 @@ package = {
 import("xim.libxpkg.pkginfo")
 import("xim.libxpkg.system")
 import("xim.libxpkg.log")
+import("xim.pkgindex.arm_gcc")
 
 -- Run as `bash <this> <source dir> <prefix> <build dir> <sysroot> <binutils prefix> <Linux gcc prefix>`.
 local build_sh = [==[
@@ -123,11 +138,9 @@ export PATH="$w/hostbin:$PATH"
 # (Not on PATH: they are .exe files; the Linux arm-none-eabi tools are.)
 mkdir -p "$prefix"
 cp -a "$binutils"/. "$prefix"/
-command -v $target-as >/dev/null || { echo "[arm-none-eabi-gcc-mingw-cross] no $target-as on PATH" >&2; exit 1; }
+export PATH="$native/bin:$PATH"
 
-# gmp, mpfr, mpc in the tree (linked static), checked against GCC's own sha512.
-(cd "$src" && sed -i 's#ftp://gcc.gnu.org#https://gcc.gnu.org#' contrib/download_prerequisites \
-    && ./contrib/download_prerequisites --no-graphite) >prereq.log 2>&1 || fail prereq
+# The native build already downloaded and checked the in-tree gmp, mpfr and mpc.
 
 mkdir -p b-gcc && cd b-gcc
 "$src/configure" --build="$build" --host=$host --target=$target \
@@ -172,22 +185,31 @@ function install()
     local srcdir = path.join(runtime_dir, "gcc-" .. pkginfo.version())
     -- runtimedir is shared by every package: keep this one's files apart.
     local workdir = path.join(runtime_dir, package.name .. "-" .. pkginfo.version() .. "-build")
-    local script = path.join(runtime_dir, package.name .. "-build.sh")
+    local script = path.join(workdir, "windows.sh")
+    local native = path.join(workdir, "native")
     local prefix = pkginfo.install_dir()
 
     local binutils = pkginfo.build_dep("arm-none-eabi-binutils-mingw-cross")
-    local native = pkginfo.build_dep("arm-none-eabi-gcc")
-    for name, dep in pairs({ ["arm-none-eabi-binutils-mingw-cross"] = binutils, ["arm-none-eabi-gcc"] = native }) do
+    local native_binutils = pkginfo.build_dep("arm-none-eabi-binutils")
+    for name, dep in pairs({
+        ["arm-none-eabi-binutils-mingw-cross"] = binutils,
+        ["arm-none-eabi-binutils"] = native_binutils,
+    }) do
         if not dep or not os.isdir(dep.path) then
             raise("arm-none-eabi-gcc-mingw-cross: build dependency " .. name .. " not found")
         end
     end
 
     os.tryrm(prefix)
+    os.tryrm(workdir)
+    os.mkdir(workdir)
+    local sysroot = system.subos_sysrootdir()
+    log.info("building arm-none-eabi-gcc %s for Linux (logs: %s/linux)", pkginfo.version(), workdir)
+    arm_gcc.build(srcdir, native, path.join(workdir, "linux"), sysroot, native_binutils.path)
     io.writefile(script, build_sh)
-    log.info("building arm-none-eabi-gcc-mingw-cross %s (logs: %s)", pkginfo.version(), workdir)
+    log.info("building arm-none-eabi-gcc-mingw-cross %s (logs: %s/windows)", pkginfo.version(), workdir)
     system.exec(string.format("bash %s %s %s %s %s %s %s",
-        script, srcdir, prefix, workdir, system.subos_sysrootdir(), binutils.path, native.path))
+        script, srcdir, prefix, path.join(workdir, "windows"), sysroot, binutils.path, native))
 
     -- What the driver finds relative to itself (as fromsource:arm-none-eabi-gcc
     -- checks), and the copied libgcc.

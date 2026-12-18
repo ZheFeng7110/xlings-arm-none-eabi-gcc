@@ -181,7 +181,7 @@ if [[ -z "$reused" ]]; then
 fi
 # A copy of the index: xlings writes its cache into an index directory, and the
 # checkout is read-only in the container (and not ours to write on a host).
-mkdir -p "$work/index" && cp -a "$repo/fromsource/pkgs" "$work/index/"
+mkdir -p "$work/index" && cp -a "$repo/fromsource/pkgs" "$repo/fromsource/libs" "$work/index/"
 xlings config --index-repo "fromsource:$work/index" >/dev/null
 xlings update >"$work/update.log" 2>&1 || { cat "$work/update.log" >&2; die "xlings update failed"; }
 
