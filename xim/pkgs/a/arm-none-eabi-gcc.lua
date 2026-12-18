@@ -80,7 +80,7 @@ package = {
                 runtime = { "xim:glibc@>=2.39" },
                 build = { "xim:patchelf@0.18.0" },
             },
-            ["latest"] = { ref = "14.2.0" },
+            ["latest"] = { ref = "16.1.0" },
             -- 1: 14.2.0-r1, release arm-none-eabi-gcc-14.2.0-r1 (build run 45975474963
             -- of 3fa7932): --with-gxx-include-dir under the sysroot, limits.h that
             -- reaches the C library's. Revision 0 (the release arm-none-eabi-gcc-14.2.0,
@@ -114,7 +114,7 @@ package = {
         -- build will be a new revision. See .agents/docs/...-design.md, 8.4 L1.
         windows = {
             source = "https://github.com/ZheFeng7110/xlings-arm-none-eabi-gcc/releases/download/${name}-${version}/${name}-${version}-windows-${arch}.zip",
-            ["latest"] = { ref = "14.2.0" },
+            ["latest"] = { ref = "16.1.0" },
             ["14.2.0"] = {
                 revision = 1,
                 floor = 1,
@@ -132,7 +132,7 @@ package = {
         },
         macosx = {
             source = "https://github.com/ZheFeng7110/xlings-arm-none-eabi-gcc/releases/download/${name}-${version}/${name}-${version}-macosx-${arch}.tar.gz",
-            ["latest"] = { ref = "14.2.0" },
+            ["latest"] = { ref = "16.1.0" },
             ["14.2.0"] = {
                 revision = 1,
                 floor = 1,

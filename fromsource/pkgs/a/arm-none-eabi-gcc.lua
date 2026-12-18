@@ -86,7 +86,7 @@ package = {
                     "xim:gcc@16.2.0", "xim:binutils@2.47", "xim:make@4.3",
                 },
             },
-            ["latest"] = { ref = "14.2.0" },
+            ["latest"] = { ref = "16.1.0" },
             ["14.2.0"] = {
                 url = {
                     GLOBAL = "https://ftpmirror.gnu.org/gnu/gcc/gcc-14.2.0/gcc-14.2.0.tar.xz",
@@ -114,7 +114,7 @@ package = {
             deps = {
                 build = { "arm-none-eabi-binutils@2.43.1" },
             },
-            ["latest"] = { ref = "14.2.0" },
+            ["latest"] = { ref = "16.1.0" },
             ["14.2.0"] = {
                 url = {
                     GLOBAL = "https://ftpmirror.gnu.org/gnu/gcc/gcc-14.2.0/gcc-14.2.0.tar.xz",
