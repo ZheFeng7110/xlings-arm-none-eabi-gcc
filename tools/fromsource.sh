@@ -183,6 +183,17 @@ fi
 # checkout is read-only in the container (and not ours to write on a host).
 mkdir -p "$work/index" && cp -a "$repo/fromsource/pkgs" "$repo/fromsource/libs" "$work/index/"
 xlings config --index-repo "fromsource:$work/index" >/dev/null
+check="$repo/tools/checks/$name.sh"
+needs=""
+if [[ "$target_os" == "$build_os" && -f "$check" ]]; then
+    needs="$(sed -n 's/^# needs:[[:space:]]*//p' "$check" | paste -sd ' ' -)"
+    # A check can request a published tool from this repository's xim recipes.
+    if [[ " $needs " == *" gccrelease:"* ]]; then
+        mkdir -p "$work/gccrelease"
+        cp -a "$repo/xim/pkgs" "$work/gccrelease/"
+        xlings config --index-repo "gccrelease:$work/gccrelease" >/dev/null
+    fi
+fi
 xlings update >"$work/update.log" 2>&1 || { cat "$work/update.log" >&2; die "xlings update failed"; }
 
 # --- the build: an ordinary fromsource install --------------------------------
@@ -218,19 +229,17 @@ else d="$name-$version$rev-$target_os-$arch"; file="$d.tar.gz"; fi
 payload="$work/$d"
 cp -a "$installed" "$payload"
 
-check="$repo/tools/checks/$name.sh"
-needs=""
 if [[ "$target_os" != "$build_os" ]]; then
     log "checks: tools/checks/$name.sh runs on $target_os (build.yml), not here"
 elif [[ -f "$check" ]]; then
-    # What the check runs with (`# needs: xim:qemu-arm@9.2.4-1`): from the index,
-    # by this xlings, like everything else the build used.
-    needs="$(sed -n 's/^# needs:[[:space:]]*//p' "$check" | tr '\n' ' ' | sed 's/ *$//')"
+    # `@latest` would be ambiguous for a library of an explicit version.
+    # A check can use the literal `${version}` for the version being built.
+    needs="${needs//\$\{version\}/$version}"
     check_path=""
     for n in $needs; do
         [[ "$n" =~ ^([a-z0-9_-]+):([A-Za-z0-9._+-]+)@([A-Za-z0-9._+-]+)$ ]] || die "tools/checks/$name.sh: '# needs: $n' is not <ns>:<pkg>@<version>"
-        xlings install -y --agent "$n" >"$work/needs.log" 2>&1 || { cat "$work/needs.log" >&2; die "xlings install $n (for the checks) failed"; }
         bin="$home/data/xpkgs/${BASH_REMATCH[1]}-x-${BASH_REMATCH[2]}/${BASH_REMATCH[3]}/bin"
+        xlings install -y --agent "$n" >"$work/needs.log" 2>&1 || { cat "$work/needs.log" >&2; die "xlings install $n (for the checks) failed"; }
         [[ -d "$bin" ]] || die "$n installed no $bin"
         check_path="$bin:$check_path"
     done

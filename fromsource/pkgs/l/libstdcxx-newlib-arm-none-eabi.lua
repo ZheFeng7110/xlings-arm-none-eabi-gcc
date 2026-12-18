@@ -13,9 +13,9 @@
 -- and libraries must be in the same one as the C library's; xlings packages do not
 -- share a directory. The sysroot also cannot go wrong with a newlib other than
 -- the one libstdc++ was compiled against. The compiler selects it with
--- `--sysroot=<this package>/arm-none-eabi`, which needs arm-none-eabi-gcc 14.2.0
--- revision 1 or later (its C++ headers are looked for in the sysroot:
--- --with-gxx-include-dir). The names are Arm GNU Toolchain's: nano.specs maps
+-- `--sysroot=<this package>/arm-none-eabi`, with the matching arm-none-eabi-gcc
+-- version (revision 1 for 14.2.0), which looks for C++ headers in the sysroot
+-- (--with-gxx-include-dir). The names are Arm GNU Toolchain's: nano.specs maps
 -- -lstdc++ to -lstdc++_nano.
 --
 -- How: GCC is configured as fromsource:arm-none-eabi-gcc configures it, with the
@@ -60,18 +60,32 @@ package = {
                 -- runtime: what makes the SubOS a sysroot for the host compiler
                 runtime = { "xim:glibc@2.44.3", "xim:linux-headers@5.11.1" },
                 build = {
-                    "arm-none-eabi-gcc@14.2.0",
+                    "arm-none-eabi-binutils@2.43.1",
                     "newlib-arm-none-eabi@4.5.0.20241231",
                     "xim:gcc@16.2.0", "xim:binutils@2.47", "xim:make@4.3",
                 },
             },
-            ["latest"] = { ref = "14.2.0" },
+            ["latest"] = { ref = "16.1.0" },
             ["14.2.0"] = {
                 url = {
                     GLOBAL = "https://ftpmirror.gnu.org/gnu/gcc/gcc-14.2.0/gcc-14.2.0.tar.xz",
                     CN = "https://mirrors.ustc.edu.cn/gnu/gcc/gcc-14.2.0/gcc-14.2.0.tar.xz",
                 },
                 sha256 = "a7b39bc69cbf9e25826c5a60ab26477001f7c08d85cec04bc0e29cabed6f3cc9",
+            },
+            ["15.3.0"] = {
+                url = {
+                    GLOBAL = "https://gcc.gnu.org/pub/gcc/releases/gcc-15.3.0/gcc-15.3.0.tar.xz",
+                    CN = "https://mirrors.ustc.edu.cn/gnu/gcc/gcc-15.3.0/gcc-15.3.0.tar.xz",
+                },
+                sha256 = "fa59c1beef8995f27c4d71c1df227587189315d3e6faff1bb4306e61b0c530eb",
+            },
+            ["16.1.0"] = {
+                url = {
+                    GLOBAL = "https://gcc.gnu.org/pub/gcc/releases/gcc-16.1.0/gcc-16.1.0.tar.xz",
+                    CN = "https://mirrors.ustc.edu.cn/gnu/gcc/gcc-16.1.0/gcc-16.1.0.tar.xz",
+                },
+                sha256 = "50efb4d94c3397aff3b0d61a5abd748b4dd31d9d3f2ab7be05b171d36a510f79",
             },
         },
     },
@@ -82,10 +96,10 @@ import("xim.libxpkg.system")
 import("xim.libxpkg.log")
 import("xim.libxpkg.xvm")
 
--- Run as `bash <this> <source dir> <prefix> <build dir> <sysroot> <arm-none-eabi-gcc prefix> <newlib prefix>`.
+-- Run as `bash <this> <source dir> <prefix> <build dir> <sysroot> <arm-none-eabi-binutils prefix> <newlib prefix>`.
 local build_sh = [==[
 set -euo pipefail
-src="$1"; prefix="$2"; w="$3"; S="$4"; gcc="$5"; newlib="$6"
+src="$1"; prefix="$2"; w="$3"; S="$4"; binutils="$5"; newlib="$6"
 target=arm-none-eabi
 j="$(nproc)"
 version="$(cat "$src/gcc/BASE-VER")"
@@ -97,10 +111,10 @@ L="$(ls "$S"/lib/ld-linux-*.so.* | head -1)"
 export CC="gcc --sysroot=$S -std=gnu17" CXX="g++ --sysroot=$S -std=gnu++17"
 export CFLAGS="-O2" CXXFLAGS="-O2"
 export LDFLAGS="-Wl,--dynamic-linker=$L -Wl,-rpath,$S/lib"
-# arm-none-eabi-as/ld/ar: the compiler package's, found by name (the GCC tree's
+# arm-none-eabi-as/ld/ar: the same binutils as the compiler package (the GCC tree's
 # as / collect-ld wrappers run what configure found).
-export PATH="$gcc/bin:$PATH"
-command -v $target-as >/dev/null || { echo "[libstdcxx-newlib-arm-none-eabi] no $target-as in $gcc/bin" >&2; exit 1; }
+export PATH="$binutils/bin:$PATH"
+[[ -x "$binutils/bin/$target-as" ]] || { echo "[libstdcxx-newlib-arm-none-eabi] no $target-as in $binutils/bin" >&2; exit 1; }
 
 # The target code: as fromsource:arm-none-eabi-gcc's target libraries (sections
 # per function, the source and build paths mapped to a fixed one).
@@ -127,9 +141,9 @@ mkdir -p "$prefix"
 cp -a "$newlib/$target" "$root"
 cp "$newlib"/COPYING.NEWLIB "$newlib"/COPYING.LIBGLOSS "$src/COPYING3" "$src/COPYING.RUNTIME" "$prefix/"
 
-# gmp, mpfr, mpc in the tree, as the compiler's build (the source tree is the
-# one it used: runtimedir is shared; download_prerequisites skips what is there).
-(cd "$src" && sed -i.orig 's#ftp://gcc.gnu.org#https://gcc.gnu.org#' contrib/download_prerequisites \
+# gmp, mpfr, mpc in the tree, as in the compiler build. The source tree may
+# already contain them when the xlings home has built GCC of the same version.
+(cd "$src" && sed -E -i.orig 's#(ftp|http)://gcc\.gnu\.org#https://gcc.gnu.org#' contrib/download_prerequisites \
     && ./contrib/download_prerequisites --no-graphite) >prereq.log 2>&1 || fail prereq
 
 # fromsource:arm-none-eabi-gcc's configure, with the C library: without
@@ -175,10 +189,11 @@ cp -p "$w/newlib.h.full" "$root/include/newlib.h"
 cmp -s "$root/include/newlib.h" "$newlib/$target/include/newlib.h" || { echo "[libstdcxx-newlib-arm-none-eabi] include/newlib.h is not newlib's" >&2; exit 1; }
 $nano_ok || { [[ -f "$w/nano-install.log" ]] && fail nano-install; fail nano-make; }
 n="$w/nano$root/lib"
-for m in $($target-gcc -print-multi-lib | sed 's/;.*//'); do
+multilibs="$(gcc/xgcc -print-multi-lib)"
+while IFS=';' read -r m _; do
     cp "$n/$m/libstdc++.a" "$root/lib/$m/libstdc++_nano.a"
     cp "$n/$m/libsupc++.a" "$root/lib/$m/libsupc++_nano.a"
-done
+done <<< "$multilibs"
 # What the nano configure decided differently (kept for the log: the headers
 # shipped are the full build's, as Arm's).
 diff "$root/include/c++/$version/$target/bits/c++config.h" \
@@ -196,22 +211,24 @@ function install()
     local srcdir = path.join(runtime_dir, "gcc-" .. pkginfo.version())
     -- runtimedir is shared by every package: keep this one's files apart.
     local workdir = path.join(runtime_dir, package.name .. "-" .. pkginfo.version() .. "-build")
-    local script = path.join(runtime_dir, package.name .. "-build.sh")
+    local script = workdir .. ".sh"
     local prefix = pkginfo.install_dir()
 
-    local gcc = pkginfo.build_dep("arm-none-eabi-gcc")
-    local newlib = pkginfo.build_dep("newlib-arm-none-eabi")
-    for name, dep in pairs({ ["arm-none-eabi-gcc"] = gcc, ["newlib-arm-none-eabi"] = newlib }) do
+    local deps = {}
+    for _, name in ipairs({ "arm-none-eabi-binutils", "newlib-arm-none-eabi" }) do
+        local dep = pkginfo.build_dep(name)
         if not dep or not os.isdir(dep.path) then
             raise("libstdcxx-newlib-arm-none-eabi: build dependency " .. name .. " not found")
         end
+        deps[name] = dep.path
     end
 
     os.tryrm(prefix)
     io.writefile(script, build_sh)
     log.info("building libstdcxx-newlib-arm-none-eabi %s (logs: %s)", pkginfo.version(), workdir)
     system.exec(string.format("bash %s %s %s %s %s %s %s",
-        script, srcdir, prefix, workdir, system.subos_sysrootdir(), gcc.path, newlib.path))
+        script, srcdir, prefix, workdir, system.subos_sysrootdir(),
+        deps["arm-none-eabi-binutils"], deps["newlib-arm-none-eabi"]))
 
     -- What a C++ link needs; each multilib row is checked by
     -- tools/checks/libstdcxx-newlib-arm-none-eabi.sh.
@@ -228,6 +245,7 @@ function install()
         end
     end
     os.tryrm(workdir)
+    os.tryrm(script)
     return true
 end
 

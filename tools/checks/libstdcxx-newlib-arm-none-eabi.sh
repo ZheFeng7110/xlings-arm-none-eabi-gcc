@@ -5,19 +5,24 @@
 #   tools/checks/libstdcxx-newlib-arm-none-eabi.sh <payload> <gcc version>
 #
 # needs: xim:qemu-arm@9.2.4-1
+# needs: gccrelease:arm-none-eabi-gcc@${version}
 #
 # The sysroot carries a newlib: newlib-arm-none-eabi.sh checks that part (its
 # version: NEWLIB_VERSION, or the fromsource:newlib-arm-none-eabi in
-# FROMSOURCE_XPKGS, which this was built with). The compiler: see
-# common-arm-none-eabi.sh.
+# FROMSOURCE_XPKGS, which this was built with). Use the matching published
+# compiler in the factory, or set ARM_NONE_EABI_GCC for a manual check.
 set -euo pipefail
 p="$1"; version="$2"
 die() { printf '[check libstdcxx-newlib-arm-none-eabi] %s\n' "$*" >&2; exit 1; }
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
+if [[ -z "${ARM_NONE_EABI_GCC:-}" ]]; then
+    [[ -n "${FROMSOURCE_XPKGS:-}" ]] || die "set ARM_NONE_EABI_GCC to the prefix of GCC $version"
+    export ARM_NONE_EABI_GCC="$FROMSOURCE_XPKGS/gccrelease-x-arm-none-eabi-gcc/$version"
+fi
 # shellcheck source-path=SCRIPTDIR source=common-arm-none-eabi.sh
 . "$(dirname "${BASH_SOURCE[0]}")/common-arm-none-eabi.sh"
 
-"$gcc/bin/arm-none-eabi-gcc" -dumpversion | grep -qxF "$version" || die "the compiler at $gcc is not GCC $version"
+[[ "$("$gcc/bin/arm-none-eabi-gcc" -dumpfullversion)" == "$version" ]] || die "the compiler at $gcc is not GCC $version"
 
 nv="${NEWLIB_VERSION:-}"
 if [[ -z "$nv" ]]; then
