@@ -21,10 +21,10 @@
 |---|---|---|
 | `arm-none-eabi-gcc`（14.2.0、15.3.0、16.1.0） | GCC（C、C++）+ binutils 2.43.1，不含 C 库（只有 libgcc），29 个 rmprofile multilib | 每个宿主一个 |
 | `newlib-arm-none-eabi@4.5.0.20241231` | newlib + newlib-nano 的 sysroot，Arm GNU Toolchain 的文件名（`nano.specs`、`nosys.specs`、`rdimon.specs`） | 一个，四个平台通用 |
-| `libstdcxx-newlib-arm-none-eabi@14.2.0` | 上面的 newlib sysroot，加上 libstdc++ / libsupc++（完整版 + `_nano`） | 一个，四个平台通用 |
+| `libstdcxx-newlib-arm-none-eabi`（14.2.0、15.3.0、16.1.0） | 上面的 newlib sysroot，加上 libstdc++ / libsupc++（完整版 + `_nano`） | 每个版本一个，四个平台通用 |
 
-C 库与 libstdc++ 是 sysroot，用 `--sysroot` 选择。libstdc++ sysroot 需要与 GCC 版本匹配，
-当前提供的 libstdc++ 14.2.0 对应 GCC 14.2.0 revision 1。
+C 库与 libstdc++ 是 sysroot，用 `--sysroot` 选择。请安装相同版本的 GCC 和
+libstdc++ sysroot。14.2.0 对应 GCC 的 revision 1。两个包的 `latest` 都指向 16.1.0。
 
 ```bash
 # C
@@ -41,13 +41,15 @@ POSIX 函数（如接在 FatFs、littlefs 上）时可以真正使用，Arm 的 
 已知限制：Windows payload 目前不能逐字节复现（同一 commit 两次构建有 3 个文件不同，不影响安装内容与生成的代码），
 详见设计记录 8.4 节。
 
-## 安装已发布的编译器
+## 安装已发布的编译器与 C++ sysroot
 
 ```bash
 xlings config --index-repo gccrelease:/path/to/xlings-arm-none-eabi-gcc/xim
 xlings update
 xlings install gccrelease:arm-none-eabi-gcc@15.3.0
+xlings install gccrelease:libstdcxx-newlib-arm-none-eabi@15.3.0
 xlings install gccrelease:arm-none-eabi-gcc@16.1.0
+xlings install gccrelease:libstdcxx-newlib-arm-none-eabi@16.1.0
 ```
 
 ## 本地构建
@@ -59,9 +61,9 @@ tools/fromsource.sh arm-none-eabi-gcc 14.2.0 out
 # 已发布版本的重建（修订）：payload 名带 -r1
 tools/fromsource.sh --revision 1 arm-none-eabi-gcc 14.2.0 out
 
-# 目标代码（C 库、libstdc++）：一个与宿主无关的 payload；检查会用 xlings 安装 xim:qemu-arm
+# 目标代码（C 库、libstdc++）：一个与宿主无关的 payload；检查使用 xim:qemu-arm
 tools/fromsource.sh --data newlib-arm-none-eabi 4.5.0.20241231 out
-tools/fromsource.sh --data libstdcxx-newlib-arm-none-eabi 14.2.0 out
+tools/fromsource.sh --data libstdcxx-newlib-arm-none-eabi 16.1.0 out
 
 # 没有 docker：在本机构建（需要 m4、perl、tar、bzip2、xz、wget）
 FROMSOURCE_MODE=host FROMSOURCE_HOST_TOOLS=<含 m4/bzip2/xz 的目录> \
